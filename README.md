@@ -10,6 +10,8 @@ fn main() {
 }
 ```
 
+Turn the default features off there: `repo-policy = { git = "…", rev = "…", default-features = false }`. That leaves out `strip` and its second parser.
+
 Or from the command line:
 
 ```sh

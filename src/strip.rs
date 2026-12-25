@@ -5,7 +5,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use crate::comments;
 use crate::kind::{Kind, of};
 use crate::lex::{self, Span};
-use crate::ts;
+use crate::printed::printed;
 
 pub enum Outcome {
     Clean,
@@ -125,8 +125,7 @@ fn unchanged(rel: &str, kind: Option<Kind>, before: &str, after: &str) -> Result
         Some(Kind::Rust) => tokens(before)? == tokens(after)?,
         Some(Kind::Script) => {
             let path = Path::new(rel);
-            canonical(&ts::parse(path, before)?.printed)
-                == canonical(&ts::parse(path, after)?.printed)
+            canonical(&printed(path, before)?) == canonical(&printed(path, after)?)
         }
         Some(Kind::Toml) => {
             let parse = |text: &str| toml::from_str::<toml::Table>(text).map_err(|e| e.to_string());

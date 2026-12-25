@@ -7,18 +7,32 @@ license = "MIT"
 description = "Fails a build on comments, Python and loose TypeScript settings"
 publish = false
 
+[features]
+default = ["strip"]
+strip = ["dep:oxc_allocator", "dep:oxc_codegen", "dep:oxc_parser", "dep:oxc_span"]
+
+[[bin]]
+name = "repo-policy"
+required-features = ["strip"]
+
+[[test]]
+name = "policy"
+required-features = ["strip"]
+
 [dependencies]
 ignore = "0.4"
 jsonc-parser = { version = "0.26", features = ["serde"] }
-oxc_allocator = "0.164"
-oxc_ast = "0.164"
-oxc_ast_visit = "0.164"
-oxc_codegen = "0.164"
-oxc_parser = "0.164"
-oxc_span = "0.164"
+oxc_allocator = { version = "0.164", optional = true }
+oxc_codegen = { version = "0.164", optional = true }
+oxc_parser = { version = "0.164", optional = true }
+oxc_span = { version = "0.164", optional = true }
 proc-macro2 = { version = "1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+swc_common = "28"
+swc_ecma_ast = "31"
+swc_ecma_parser = "48"
+swc_ecma_visit = "31"
 toml = "1"
 
 [dev-dependencies]

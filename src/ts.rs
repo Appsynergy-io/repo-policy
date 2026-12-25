@@ -1,50 +1,70 @@
 use std::ops::Range;
-use std::path::Path;
 
-use oxc_allocator::Allocator;
-use oxc_ast::ast::{Expression, JSXExpression, JSXExpressionContainer};
-use oxc_ast_visit::{Visit, walk};
-use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
-use oxc_parser::Parser;
-use oxc_span::SourceType;
+use swc_common::comments::SingleThreadedComments;
+use swc_common::{BytePos, Span, Spanned};
+use swc_ecma_ast::{EsVersion, JSXExpr, JSXExprContainer};
+use swc_ecma_parser::lexer::Lexer;
+use swc_ecma_parser::{EsSyntax, Parser, StringInput, Syntax, TsSyntax};
+use swc_ecma_visit::{Visit, VisitWith};
 
-pub struct Parsed {
-    pub comments: Vec<Range<usize>>,
-    pub printed: String,
-}
+const START: BytePos = BytePos(1);
 
 #[derive(Default)]
 struct Empties(Vec<Range<usize>>);
 
-impl<'a> Visit<'a> for Empties {
-    fn visit_jsx_expression_container(&mut self, it: &JSXExpressionContainer<'a>) {
-        if matches!(it.expression, JSXExpression::EmptyExpression(_)) {
-            self.0.push(it.span.start as usize..it.span.end as usize);
+impl Visit for Empties {
+    fn visit_jsx_expr_container(&mut self, it: &JSXExprContainer) {
+        if matches!(it.expr, JSXExpr::JSXEmptyExpr(_)) {
+            self.0.push(range(it.span));
         }
-        walk::walk_jsx_expression_container(self, it);
-    }
-
-    fn visit_expression(&mut self, it: &Expression<'a>) {
-        walk::walk_expression(self, it);
+        it.visit_children_with(self);
     }
 }
 
-pub fn parse(path: &Path, src: &str) -> Result<Parsed, String> {
-    let allocator = Allocator::default();
-    let kind = SourceType::from_path(path).map_err(|e| e.to_string())?;
-    let done = Parser::new(&allocator, src, kind).parse();
-    if !done.diagnostics.is_empty() {
-        let first = done.diagnostics.first().map(ToString::to_string);
-        return Err(first.unwrap_or_else(|| "unparseable".into()));
+fn range(span: Span) -> Range<usize> {
+    let at = |pos: BytePos| pos.0.saturating_sub(START.0) as usize;
+    at(span.lo)..at(span.hi)
+}
+
+fn syntax(rel: &str) -> Syntax {
+    let extension = rel.rsplit_once('.').map_or("", |(_, e)| e);
+    if matches!(extension, "ts" | "mts" | "cts" | "tsx") {
+        Syntax::Typescript(TsSyntax {
+            tsx: extension == "tsx",
+            decorators: true,
+            dts: rel.ends_with(".d.ts") || rel.ends_with(".d.mts") || rel.ends_with(".d.cts"),
+            ..TsSyntax::default()
+        })
+    } else {
+        Syntax::Es(EsSyntax {
+            jsx: true,
+            decorators: true,
+            import_attributes: true,
+            explicit_resource_management: true,
+            ..EsSyntax::default()
+        })
+    }
+}
+
+pub fn comments(rel: &str, src: &str) -> Result<Vec<Range<usize>>, String> {
+    let length = u32::try_from(src.len()).map_err(|_| "the file is too large")?;
+    let input = StringInput::new(src, START, BytePos(START.0 + length));
+    let kept = SingleThreadedComments::default();
+    let lexer = Lexer::new(syntax(rel), EsVersion::latest(), input, Some(&kept));
+    let mut parser = Parser::new_from(lexer);
+    let program = parser.parse_program().map_err(|e| explain(src, &e))?;
+    if let Some(first) = parser.take_errors().first() {
+        return Err(explain(src, first));
     }
     let mut empties = Empties::default();
-    empties.visit_program(&done.program);
-    let comments = done
-        .program
-        .comments
-        .iter()
-        .map(|c| {
-            let span = c.span.start as usize..c.span.end as usize;
+    program.visit_with(&mut empties);
+    let (leading, trailing) = kept.borrow_all();
+    let mut found: Vec<Range<usize>> = leading
+        .values()
+        .chain(trailing.values())
+        .flatten()
+        .map(|comment| {
+            let span = range(comment.span);
             empties
                 .0
                 .iter()
@@ -52,19 +72,14 @@ pub fn parse(path: &Path, src: &str) -> Result<Parsed, String> {
                 .cloned()
                 .unwrap_or(span)
         })
-        .fold(Vec::new(), |mut all: Vec<Range<usize>>, span| {
-            if all.last() != Some(&span) {
-                all.push(span);
-            }
-            all
-        });
-    let options = CodegenOptions {
-        comments: CommentOptions::disabled(),
-        ..CodegenOptions::default()
-    };
-    let printed = Codegen::new()
-        .with_options(options)
-        .build(&done.program)
-        .code;
-    Ok(Parsed { comments, printed })
+        .collect();
+    found.sort_by_key(|span| (span.start, span.end));
+    found.dedup();
+    Ok(found)
+}
+
+fn explain(src: &str, error: &swc_ecma_parser::error::Error) -> String {
+    let at = range(error.span()).start.min(src.len());
+    let line = src.bytes().take(at).filter(|b| *b == b'\n').count() + 1;
+    format!("{} on line {line}", error.kind().msg())
 }

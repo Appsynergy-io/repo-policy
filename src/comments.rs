@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use crate::kind::{Kind, of};
 use crate::lex::{self, Span};
 use crate::ts;
@@ -10,7 +8,7 @@ pub fn find(rel: &str, src: &str) -> Result<Vec<Span>, String> {
     };
     let spans = match kind {
         Kind::Rust => lex::rust(src),
-        Kind::Script => ts::parse(Path::new(rel), src)?.comments,
+        Kind::Script => ts::comments(rel, src)?,
         Kind::Swift => lex::swift(src),
         Kind::Css => lex::css(src),
         Kind::Json => lex::json(src),

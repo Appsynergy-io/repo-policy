@@ -1,7 +1,10 @@
 mod comments;
 mod kind;
 mod lex;
+#[cfg(feature = "strip")]
+mod printed;
 mod python;
+#[cfg(feature = "strip")]
 mod strip;
 mod ts;
 mod tsconfig;
@@ -14,6 +17,7 @@ use std::process::Command;
 
 use serde::Deserialize;
 
+#[cfg(feature = "strip")]
 pub use strip::{Outcome, strip};
 
 const CONFIG: &str = "repo-policy.toml";
