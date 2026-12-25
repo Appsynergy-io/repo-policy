@@ -1,0 +1,35 @@
+[package]
+name = "repo-policy"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "Fails a build on comments, Python and loose TypeScript settings"
+publish = false
+
+[dependencies]
+jsonc-parser = { version = "0.26", features = ["serde"] }
+oxc_allocator = "0.164"
+oxc_ast = "0.164"
+oxc_ast_visit = "0.164"
+oxc_codegen = "0.164"
+oxc_parser = "0.164"
+oxc_span = "0.164"
+proc-macro2 = { version = "1", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+let_underscore_must_use = "deny"
