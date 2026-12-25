@@ -8,6 +8,7 @@ description = "Fails a build on comments, Python and loose TypeScript settings"
 publish = false
 
 [dependencies]
+ignore = "0.4"
 jsonc-parser = { version = "0.26", features = ["serde"] }
 oxc_allocator = "0.164"
 oxc_ast = "0.164"

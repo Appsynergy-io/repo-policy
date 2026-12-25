@@ -286,3 +286,37 @@ fn applied_migrations_are_never_rewritten() {
     assert!(refused("server/migrations/0001_a.sql", text).contains("checksum"));
     assert_eq!(stripped("seed.sql", text), "SELECT 1;\n");
 }
+
+fn problems(dir: &Path) -> Vec<String> {
+    check(dir)
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_tree_without_git_is_checked_with_the_same_ignore_rules() {
+    let dir = repo(&[
+        (".gitignore", "generated/\n"),
+        ("src/a.rs", "// planted\n"),
+        ("generated/b.rs", "// ignored\n"),
+        ("web/node_modules/pkg/index.js", "// installed\n"),
+        ("target/debug/c.rs", "// built\n"),
+    ]);
+    fs::remove_dir_all(dir.path().join(".git")).unwrap();
+    assert_eq!(problems(dir.path()), ["src/a.rs:1: comments are forbidden"]);
+}
+
+#[test]
+fn committed_packages_are_rejected_once_per_folder() {
+    let dir = repo(&[
+        ("tests/node_modules/one/index.js", "// theirs\n"),
+        ("tests/node_modules/two/index.js", "// theirs\n"),
+        ("src/a.rs", "fn main() {}\n"),
+    ]);
+    assert_eq!(
+        problems(dir.path()),
+        ["tests/node_modules: installed packages must not be committed"]
+    );
+}

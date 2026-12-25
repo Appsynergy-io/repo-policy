@@ -18,6 +18,8 @@ repo-policy summary [DIR]
 repo-policy strip [DIR]
 ```
 
+Files come from git, honouring `.gitignore`. Where there is no `.git`, as in an image build, the tree is walked with the same ignore rules. Committed `node_modules` are rejected.
+
 `strip` removes comments and refuses any file where the remaining code would change, where doc comments become help or schema text, where a doc comment holds a doctest, or where SQL migrations may be checksummed.
 
 Optional `repo-policy.toml` at the root:

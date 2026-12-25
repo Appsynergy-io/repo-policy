@@ -6,6 +6,7 @@ mod strip;
 mod ts;
 mod tsconfig;
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::path::Path;
@@ -45,6 +46,20 @@ impl fmt::Display for Violation {
 }
 
 pub fn files(root: &Path) -> Result<Vec<String>, String> {
+    let found = if root.join(".git").exists() {
+        tracked(root)?
+    } else {
+        walked(root)?
+    };
+    let config = config(root)?;
+    Ok(found
+        .into_iter()
+        .filter(|rel| root.join(rel).is_file())
+        .filter(|rel| !config.exclude.iter().any(|e| covers(e, rel)))
+        .collect())
+}
+
+fn tracked(root: &Path) -> Result<Vec<String>, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -60,13 +75,49 @@ pub fn files(root: &Path) -> Result<Vec<String>, String> {
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
     }
-    let config = config(root)?;
     Ok(String::from_utf8_lossy(&out.stdout)
         .split('\0')
-        .filter(|rel| !rel.is_empty() && root.join(rel).is_file())
-        .filter(|rel| !config.exclude.iter().any(|e| covers(e, rel)))
+        .filter(|rel| !rel.is_empty())
         .map(ToOwned::to_owned)
         .collect())
+}
+
+fn walked(root: &Path) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    let walk = ignore::WalkBuilder::new(root)
+        .hidden(false)
+        .parents(false)
+        .git_global(false)
+        .require_git(false)
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !matches!(
+                    entry.file_name().to_str(),
+                    Some("node_modules" | "target" | ".git")
+                )
+        })
+        .build();
+    for entry in walk {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.file_type().is_some_and(|kind| kind.is_file()) {
+            let rel = entry.path().strip_prefix(root).map_err(|e| e.to_string())?;
+            found.push(rel.to_string_lossy().into_owned());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+fn installed(rel: &str) -> Option<&str> {
+    let mut end = 0;
+    for part in rel.split('/') {
+        end += part.len();
+        if part == "node_modules" {
+            return rel.get(..end);
+        }
+        end += 1;
+    }
+    None
 }
 
 fn covers(pattern: &str, rel: &str) -> bool {
@@ -87,7 +138,18 @@ fn config(root: &Path) -> Result<Config, String> {
 pub fn check(root: &Path) -> Result<Vec<Violation>, String> {
     let config = config(root)?;
     let mut found = Vec::new();
+    let mut packages = BTreeSet::new();
     for rel in files(root)? {
+        if let Some(dir) = installed(&rel) {
+            if packages.insert(dir.to_owned()) {
+                found.push(Violation {
+                    path: dir.to_owned(),
+                    line: None,
+                    what: "installed packages must not be committed".to_owned(),
+                });
+            }
+            continue;
+        }
         let mut add = |line, what: &str| {
             found.push(Violation {
                 path: rel.clone(),
