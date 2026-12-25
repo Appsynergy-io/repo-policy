@@ -58,7 +58,7 @@ fn planted_comment_fails_in_every_language() {
         ("a.swift", "let a = 1\n// x\n"),
         ("a.css", "a { color: red }\n/* x */\n"),
         ("a.jsonc", "{\n// x\n\"a\": 1 }\n"),
-        ("a.sql", "SELECT 1;\n-- x\n"),
+        ("a.sql", concat!("SELECT 1;\n-", "- x\n")),
         ("a.toml", "a = 1\n# x\n"),
         ("a.yaml", "a: 1\n# x\n"),
         ("a.sh", "#!/bin/sh\n# x\n"),
@@ -286,7 +286,7 @@ fn naming_the_language_is_not_running_it() {
 
 #[test]
 fn applied_migrations_are_never_rewritten() {
-    let text = "SELECT 1;\n-- x\n";
+    let text = concat!("SELECT 1;\n-", "- x\n");
     assert!(refused("server/migrations/0001_a.sql", text).contains("checksum"));
     assert_eq!(stripped("seed.sql", text), "SELECT 1;\n");
 }

@@ -31,3 +31,20 @@ exclude = ["vendor/", "generated.rs"]
 forbid_extensions = ["sh", "js"]
 allow_python = ["image/"]
 ```
+
+## Publishing to a deploy branch
+
+`deploy-branch` is a GitHub action for repositories that Argo CD deploys. After an image is pushed, it renders a kustomize directory with that image pinned by digest and pushes the result, with the source commit, to a branch. It fails if any image in the manifests is not the published one, and never replaces a deployed commit with one that does not contain it.
+
+```yaml
+- uses: actions/checkout@<commit>
+  with:
+    fetch-depth: 0
+- uses: Appsynergy-io/repo-policy/deploy-branch@<commit>
+  with:
+    image: ghcr.io/example/app
+    digest: ${{ needs.publish.outputs.digest }}
+    commit: ${{ github.sha }}
+```
+
+The job needs `contents: write`.

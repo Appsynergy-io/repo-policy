@@ -1,0 +1,86 @@
+name: Publish rendered manifests to a deploy branch
+description: Renders a kustomize directory with one image pinned by digest and pushes the result to the branch Argo CD follows. A commit older than the deployed one is not published.
+inputs:
+  image:
+    description: Image name as written in the manifests, without tag or digest
+    required: true
+  digest:
+    description: Digest of the published image
+    required: true
+  commit:
+    description: Commit the image was built from
+    required: true
+  manifests:
+    description: Kustomize directory
+    default: deploy/nuc
+  branch:
+    description: Branch to publish to
+    default: deploy/nuc
+runs:
+  using: composite
+  steps:
+    - name: Render the manifests with the published digest
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIGEST: ${{ inputs.digest }}
+        MANIFESTS: ${{ inputs.manifests }}
+      run: |
+        [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+        rm -rf "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/overlay"
+        mkdir -p "$RUNNER_TEMP/rendered" "$RUNNER_TEMP/overlay"
+        cp -r "$MANIFESTS" "$RUNNER_TEMP/overlay/base"
+        printf '%s\n' \
+          'apiVersion: kustomize.config.k8s.io/v1beta1' \
+          'kind: Kustomization' \
+          'resources: [base]' \
+          'images:' \
+          "  - name: $IMAGE" \
+          "    digest: $DIGEST" \
+          > "$RUNNER_TEMP/overlay/kustomization.yaml"
+        kubectl kustomize "$RUNNER_TEMP/overlay" > "$RUNNER_TEMP/rendered/app.yaml"
+        images="$(grep -cE '^[[:space:]]*(- )?image: ' "$RUNNER_TEMP/rendered/app.yaml")"
+        pinned="$(grep -cF "image: $IMAGE@$DIGEST" "$RUNNER_TEMP/rendered/app.yaml")"
+        if [ "$images" -ne "$pinned" ]; then
+          echo "::error::$((images - pinned)) image(s) are not $IMAGE@$DIGEST"
+          exit 1
+        fi
+        printf '%s\n' \
+          'apiVersion: kustomize.config.k8s.io/v1beta1' \
+          'kind: Kustomization' \
+          'resources: [app.yaml]' \
+          > "$RUNNER_TEMP/rendered/kustomization.yaml"
+
+    - name: Push to the deploy branch
+      shell: bash
+      env:
+        BRANCH: ${{ inputs.branch }}
+        COMMIT: ${{ inputs.commit }}
+        DIGEST: ${{ inputs.digest }}
+      run: |
+        git config user.name 'github-actions[bot]'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+        if [ -n "$(git ls-remote origin "refs/heads/$BRANCH")" ]; then
+          git fetch origin "$BRANCH"
+          git worktree add "$RUNNER_TEMP/deploy" FETCH_HEAD
+          deployed="$(cat "$RUNNER_TEMP/deploy/COMMIT")"
+          if ! git merge-base --is-ancestor "$deployed" "$COMMIT"; then
+            echo "::notice::$COMMIT does not contain the deployed $deployed"
+            exit 0
+          fi
+        else
+          git worktree add --detach "$RUNNER_TEMP/deploy"
+          git -C "$RUNNER_TEMP/deploy" checkout --orphan first
+          git -C "$RUNNER_TEMP/deploy" rm -rfq .
+        fi
+        cd "$RUNNER_TEMP/deploy"
+        rm -rf rendered
+        cp -r "$RUNNER_TEMP/rendered" rendered
+        echo "$COMMIT" > COMMIT
+        git add rendered COMMIT
+        if git diff --cached --quiet; then
+          exit 0
+        fi
+        git commit -m "Deploy $COMMIT"
+        git push origin "HEAD:refs/heads/$BRANCH"
+        echo "Published $COMMIT ($DIGEST) to $BRANCH" >> "$GITHUB_STEP_SUMMARY"
