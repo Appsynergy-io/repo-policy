@@ -9,7 +9,7 @@ mod tsconfig;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde::Deserialize;
@@ -197,8 +197,30 @@ pub fn check(root: &Path) -> Result<Vec<Violation>, String> {
     Ok(found)
 }
 
+pub fn watched(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut paths: Vec<PathBuf> = files(root)?.iter().map(|rel| root.join(rel)).collect();
+    if root.join(".git").exists() {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["rev-parse", "--git-path", "index"])
+            .output()
+            .map_err(|e| format!("git: {e}"))?;
+        paths.push(root.join(String::from_utf8_lossy(&out.stdout).trim()));
+    }
+    Ok(paths)
+}
+
 pub fn enforce(root: &Path) {
-    println!("cargo::rerun-if-changed=NONEXISTENT_ALWAYS_RUN");
+    println!("cargo::rerun-if-changed=build.rs");
+    match watched(root) {
+        Ok(paths) => {
+            for path in paths {
+                println!("cargo::rerun-if-changed={}", path.display());
+            }
+        }
+        Err(why) => println!("cargo::error=repo-policy: {why}"),
+    }
     match check(root) {
         Ok(found) => {
             for violation in found.iter().take(50) {

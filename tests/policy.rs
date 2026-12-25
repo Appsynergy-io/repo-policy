@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use repo_policy::{Outcome, check, strip};
+use repo_policy::{Outcome, check, strip, watched};
 
 const SNAKE: &str = concat!("pyth", "on3");
 
@@ -318,5 +318,24 @@ fn committed_packages_are_rejected_once_per_folder() {
     assert_eq!(
         problems(dir.path()),
         ["tests/node_modules: installed packages must not be committed"]
+    );
+}
+
+#[test]
+fn a_build_reruns_for_edited_and_newly_added_files() {
+    let dir = repo(&[
+        ("src/a.rs", "fn main() {}\n"),
+        (".gitignore", "out/\n"),
+        ("out/b", ""),
+    ]);
+    let root = dir.path();
+    let paths = watched(root).unwrap();
+    assert!(paths.contains(&root.join("src/a.rs")));
+    assert!(paths.contains(&root.join(".git/index")));
+    assert!(!paths.contains(&root.join("out/b")));
+    fs::remove_dir_all(root.join(".git")).unwrap();
+    assert_eq!(
+        watched(root).unwrap(),
+        [root.join(".gitignore"), root.join("src/a.rs")]
     );
 }
