@@ -103,11 +103,16 @@ pub fn rust(src: &str) -> Vec<Span> {
     let mut s = Scan::new(src);
     while s.more() {
         let fresh = !ident(s.before());
+        let start = s.i;
         if fresh && raw_string(&mut s) {
+            statement(&mut s, start);
             continue;
         }
         match s.at(0) {
-            b'"' => s.open("\"", Some(b'\\')),
+            b'"' => {
+                s.open("\"", Some(b'\\'));
+                statement(&mut s, start);
+            }
             b'\'' => char_or_lifetime(&mut s),
             b'/' if s.at(1) == b'/' => s.line_comment(),
             b'/' if s.at(1) == b'*' => s.block_comment("/*", "*/", true),
@@ -115,6 +120,29 @@ pub fn rust(src: &str) -> Vec<Span> {
         }
     }
     s.out
+}
+
+const STATEMENTS: [&str; 11] = [
+    "ALTER", "ATTACH", "BEGIN", "CREATE", "DELETE", "DROP", "INSERT", "PRAGMA", "SELECT", "UPDATE",
+    "WITH",
+];
+
+fn statement(s: &mut Scan<'_>, start: usize) {
+    let literal = &s.src[start..s.i.min(s.src.len())];
+    let Some(quote) = literal.find('"') else {
+        return;
+    };
+    let body = literal[quote + 1..].trim_end_matches(['#', '"']);
+    let first = body.split_whitespace().next().unwrap_or("");
+    if STATEMENTS.contains(&first) {
+        let offset = start + quote + 1;
+        let inner = sql(body);
+        s.out.extend(
+            inner
+                .into_iter()
+                .map(|span| offset + span.start..offset + span.end),
+        );
+    }
 }
 
 fn raw_string(s: &mut Scan<'_>) -> bool {

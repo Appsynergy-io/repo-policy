@@ -343,3 +343,15 @@ fn a_build_reruns_for_edited_and_newly_added_files() {
         [root.join(".gitignore"), root.join("src/a.rs")]
     );
 }
+
+#[test]
+fn comments_inside_embedded_statements_are_found() {
+    let plain = "const A: &str = \"SELECT 1\n  -- why\n  FROM t WHERE a='--';\";\n";
+    assert_eq!(lines("a.rs", plain), [2]);
+    let raw = "const A: &str = r#\"\n  CREATE TABLE t(a) /* why */;\"#;\n";
+    assert_eq!(lines("a.rs", raw), [2]);
+    assert!(refused("a.rs", plain).contains("change the code"));
+    let prose =
+        "const A: &str = \"Use -- to stop options\";\nconst B: &str = \"SELECT a->>'$.b--c'\";\n";
+    assert!(lines("a.rs", prose).is_empty());
+}
