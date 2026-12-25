@@ -18,9 +18,7 @@ pub fn calls(rel: &str, src: &str) -> Vec<usize> {
     };
     let quoted_only = match kind {
         Kind::Rust | Kind::Script | Kind::Toml => true,
-        Kind::Shell | Kind::Yaml | Kind::Toml | Kind::Powershell | Kind::HashLines | Kind::Unit => {
-            false
-        }
+        Kind::Shell | Kind::Yaml | Kind::Powershell | Kind::HashLines | Kind::Unit => false,
         _ => return Vec::new(),
     };
     let comments = if kind == Kind::Rust {
