@@ -254,6 +254,10 @@ fn comments_that_carry_behaviour_are_refused() {
     assert!(refused("a.rs", doctest).contains("doctest"));
     assert!(refused("a.ts", "// @ts-expect-error\nexport const a: 1 = 2;\n").contains("line 1"));
     assert!(!refused("a.ts", "export const = ;\n").is_empty());
+    let page = "<body>\n<!--JS_ENTRY-->\n</body>\n";
+    assert!(refused("index.html", page).contains("line 2 looks like a placeholder"));
+    let prose = "<body>\n<!-- the app mounts here -->\n</body>\n";
+    assert_eq!(stripped("index.html", prose), "<body>\n</body>\n");
 }
 
 #[test]

@@ -163,7 +163,7 @@ pub fn check(root: &Path) -> Result<Vec<Violation>, String> {
         };
         let extension = rel.rsplit_once('.').map_or("", |(_, e)| e);
         if config.forbid_extensions.iter().any(|e| e == extension) {
-            add(None, "this file type is forbidden here; write it in Rust");
+            add(None, "this file type is forbidden here");
         }
         let Ok(src) = fs::read_to_string(root.join(&rel)) else {
             if python::is_source(&rel, "") {

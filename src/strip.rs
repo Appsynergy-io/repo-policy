@@ -49,11 +49,25 @@ pub fn strip(rel: &str, src: &str) -> Outcome {
         let line = src[..span.start].matches('\n').count() + 1;
         return Outcome::Refused(format!("line {line} suppresses the type checker"));
     }
+    if let Some(span) = spans.iter().find(|s| placeholder(&src[(*s).clone()])) {
+        let line = src[..span.start].matches('\n').count() + 1;
+        return Outcome::Refused(format!(
+            "line {line} looks like a placeholder a build fills in"
+        ));
+    }
     let out = remove(src, &spans);
     match unchanged(rel, kind, src, &out) {
         Ok(()) => Outcome::Stripped(out),
         Err(why) => Outcome::Refused(why),
     }
+}
+
+fn placeholder(comment: &str) -> bool {
+    comment
+        .strip_prefix("<!--")
+        .and_then(|c| c.strip_suffix("-->"))
+        .map(str::trim)
+        .is_some_and(|name| !name.is_empty() && !name.contains(char::is_whitespace))
 }
 
 fn meaningful_docs(src: &str, spans: &[Span]) -> Option<String> {
