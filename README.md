@@ -59,3 +59,11 @@ The job needs `contents: write`.
 ```
 
 The job needs `contents: read`, `pull-requests: read` and `checks: read`. Name a check that fails unless every other job passed or was skipped on purpose.
+
+`arch-packages` is a GitHub action that installs Arch packages on a runner that is itself an Arch machine. It uses only the dated archive snapshot in the runner's mirror list, keeps the downloads in the cache, and tries again when the archive does not answer.
+
+```yaml
+- uses: Appsynergy-io/repo-policy/arch-packages@<commit>
+  with:
+    packages: actionlint shellcheck
+```
