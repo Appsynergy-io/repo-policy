@@ -48,3 +48,14 @@ allow_python = ["image/"]
 ```
 
 The job needs `contents: write`.
+
+`already-tested` is a GitHub action for pushes to the default branch. It says `true` when a merged pull request produced the commit, the pull request's head had the same tree, and the named check passed there, so the tests need not run twice. Anything it cannot prove is `false`.
+
+```yaml
+- uses: Appsynergy-io/repo-policy/already-tested@<commit>
+  id: tested
+  with:
+    check: CI
+```
+
+The job needs `contents: read`, `pull-requests: read` and `checks: read`. Name a check that fails unless every other job passed or was skipped on purpose.

@@ -1,0 +1,39 @@
+name: Find out whether a pull request already passed on this exact tree
+description: Says true when a merged pull request produced this commit, its head has the same tree, and the named check passed there. Anything it cannot prove is false.
+inputs:
+  check:
+    description: Name of the check that stands for the whole pull request run
+    required: true
+  commit:
+    description: Commit on the default branch
+    default: ${{ github.sha }}
+outputs:
+  tested:
+    description: true or false
+    value: ${{ steps.look.outputs.tested }}
+runs:
+  using: composite
+  steps:
+    - name: Compare with the merged pull request
+      id: look
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CHECK: ${{ inputs.check }}
+        COMMIT: ${{ inputs.commit }}
+      run: |
+        verdict() {
+          echo "tested=$1" >> "$GITHUB_OUTPUT"
+          echo "$1: $2" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+        }
+        api="repos/$GITHUB_REPOSITORY"
+        [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || verdict false "not a commit"
+        head="$(gh api "$api/commits/$COMMIT/pulls" --jq "[.[] | select(.merge_commit_sha == \"$COMMIT\" and .merged_at != null)][0].head.sha // empty")" || verdict false "no answer about the pull request"
+        [[ "$head" =~ ^[0-9a-f]{40}$ ]] || verdict false "no merged pull request made $COMMIT"
+        here="$(gh api "$api/git/commits/$COMMIT" --jq .tree.sha)" || verdict false "no tree for $COMMIT"
+        there="$(gh api "$api/git/commits/$head" --jq .tree.sha)" || verdict false "no tree for $head"
+        [[ "$here" =~ ^[0-9a-f]{40}$ && "$here" == "$there" ]] || verdict false "the pull request was behind the branch it merged into"
+        last="$(gh api --method GET "$api/commits/$head/check-runs" -f check_name="$CHECK" -f filter=latest --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion] | if length > 0 and all(. == "success") then "passed" else "no" end')" || verdict false "no checks for $head"
+        [[ "$last" == passed ]] || verdict false "$CHECK did not pass on $head"
+        verdict true "$CHECK passed on $head, which has the same tree"
