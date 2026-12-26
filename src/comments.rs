@@ -115,23 +115,12 @@ fn script_directive(comment: &str) -> bool {
                 .and_then(|c| c.strip_suffix("*/"))
         })
         .map_or("", str::trim);
-    if matches!(
+    matches!(
         body,
         "#__PURE__"
             | "@__PURE__"
             | "@vite-ignore"
             | "#__NO_SIDE_EFFECTS__"
             | "@__NO_SIDE_EFFECTS__"
-    ) {
-        return true;
-    }
-    ["eslint-disable-next-line ", "eslint-disable-line "]
-        .iter()
-        .find_map(|known| body.strip_prefix(known))
-        .is_some_and(|rules| {
-            !rules.contains("--")
-                && rules
-                    .split(',')
-                    .all(|rule| !rule.trim().is_empty() && !rule.trim().contains(' '))
-        })
+    )
 }

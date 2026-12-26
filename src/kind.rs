@@ -26,6 +26,13 @@ pub fn of(rel: &str, src: &str) -> Option<Kind> {
     if name.contains("Dockerfile") || name == "Caddyfile" {
         return Some(Kind::HashLines);
     }
+    if name == "PKGBUILD" {
+        return Some(Kind::Shell);
+    }
+    if name.starts_with(".env") || matches!(name, "Justfile" | "justfile" | "Makefile" | "makefile")
+    {
+        return Some(Kind::HashLines);
+    }
     if name.starts_with('.') && name.ends_with("ignore") || name == ".gitattributes" {
         return Some(Kind::HashLines);
     }
@@ -48,7 +55,7 @@ pub fn of(rel: &str, src: &str) -> Option<Kind> {
         "ps1" => Kind::Powershell,
         "html" | "svg" | "xml" | "wxs" => Kind::Markup,
         "tmpl" => Kind::Template,
-        "sh" | "bash" => Kind::Shell,
+        "sh" | "bash" | "install" => Kind::Shell,
         "yaml" | "yml" => Kind::Yaml,
         "nft" | "hcl" => Kind::HashWords,
         "conf" | "env" => Kind::HashLines,
