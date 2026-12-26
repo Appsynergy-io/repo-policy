@@ -1,0 +1,54 @@
+name: Install Arch packages
+description: Installs packages from the archive snapshot this machine was built from. Keeps the downloads in the cache and tries again when the archive does not answer. pacman still verifies every package.
+inputs:
+  packages:
+    description: Package names, separated by spaces
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Find the snapshot
+      id: snapshot
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        sudo sed -i '/archive.archlinux.org/!d' /etc/pacman.d/mirrorlist
+        test -s /etc/pacman.d/mirrorlist
+        sudo chown "$USER" /var/cache/pacman/pkg /var/lib/pacman/sync
+        list="packages-${PACKAGES// /-}-"
+        echo "list=$list" >> "$GITHUB_OUTPUT"
+        echo "key=$list$(sha256sum < /etc/pacman.d/mirrorlist | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      id: cache
+      with:
+        path: |
+          /var/cache/pacman/pkg
+          /var/lib/pacman/sync
+        key: ${{ steps.snapshot.outputs.key }}
+        restore-keys: ${{ steps.snapshot.outputs.list }}
+
+    - name: Install
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        CACHED: ${{ steps.cache.outputs.cache-hit }}
+      run: |
+        pacman_again() {
+          local pause
+          for pause in 5 20 60; do
+            sudo pacman --disable-download-timeout --noconfirm "$@" && return
+            echo "::warning::pacman $1 failed, trying again in $pause seconds"
+            sleep "$pause"
+          done
+          sudo pacman --disable-download-timeout --noconfirm "$@"
+        }
+        read -ra names <<< "$PACKAGES"
+        if [ "$CACHED" != true ]; then
+          pacman_again -Syy
+        fi
+        pacman_again -S --needed "${names[@]}"
+        if [ "$CACHED" != true ]; then
+          sudo pacman -Sc --noconfirm
+        fi
