@@ -69,6 +69,11 @@ fn planted_comment_fails_in_every_language() {
         ("a.html", "<p>\n<!-- x -->\n</p>\n"),
         ("Dockerfile", "FROM scratch\n# x\n"),
         (".gitignore", "target\n# x\n"),
+        (".env.example", "A=1\n# x\n"),
+        ("PKGBUILD", "pkgname=a\n# x\n"),
+        ("a.install", "post_install() { :; }\n# x\n"),
+        ("Justfile", "a:\n# x\n"),
+        ("Makefile", "a:\n# x\n"),
     ];
     for (rel, text) in planted {
         assert_eq!(lines(rel, text), [2], "{rel}");
@@ -116,7 +121,7 @@ fn only_bare_machine_directives_are_allowed() {
         ),
         (
             "a.ts",
-            "// eslint-disable-next-line no-console, no-alert\nexport const a = /* @__PURE__ */ Object.freeze({});\n",
+            "export const a = /* @__PURE__ */ Object.freeze({});\n",
         ),
         ("Dockerfile", "# syntax=docker/dockerfile:1\nFROM scratch\n"),
     ];
@@ -125,7 +130,7 @@ fn only_bare_machine_directives_are_allowed() {
     }
     let prose = [
         ("a.sh", "#!/bin/sh\n# shellcheck disable=SC2086 because\n"),
-        ("a.ts", "\n// eslint-disable-next-line no-console -- why\n"),
+        ("a.ts", "\n// eslint-disable-next-line no-console\n"),
         ("a.ts", "\n// @ts-ignore\n"),
         ("a.rs", "\n// SAFETY: fine\n"),
     ];

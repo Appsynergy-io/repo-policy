@@ -1,6 +1,6 @@
 # repo-policy
 
-Fails a build when a repository contains comments, Python, or a TypeScript config that is not fully strict. Bare machine directives (shebangs, `shellcheck disable=`, `eslint-disable-next-line`, `zizmor: ignore[]`, `@__PURE__`) are allowed.
+Fails a build when a repository contains comments, Python, or a TypeScript config that is not fully strict. Bare machine directives (shebangs, `shellcheck disable=`, `zizmor: ignore[]`, `@__PURE__`) are allowed.
 
 Run it from a build script, so `cargo check`, clippy and every image build enforce it:
 
